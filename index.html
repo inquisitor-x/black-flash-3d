@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Black Flash — Интерактивная 3D-модель</title>
+  <meta name="description" content="Интерактивная 3D-модель Black Flash из Blender. Вращайте, приближайте и меняйте студийный свет прямо в браузере!" />
+  <meta property="og:title" content="Black Flash — Интерактивная 3D-модель" />
+  <meta property="og:description" content="Покрутите 3D-модель в браузере (360°, зум, студийный свет и сетка)" />
+  <meta property="og:image" content="preview.png" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#050507" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #15171e 0%, #07070a 58%, #020203 100%);
+      color: #eef1f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      user-select: none;
+    }
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      cursor: grab;
+    }
+    #canvas-wrap:active { cursor: grabbing; }
+
+    /* Top Header */
+    .hud-top {
+      position: fixed; top: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 12px;
+    }
+    .brand {
+      pointer-events: auto;
+      background: rgba(12, 13, 18, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 14px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+    .brand h1 {
+      font-size: 15px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; display: flex; align-items: center; gap: 8px;
+    }
+    .brand .dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #e11d2e; box-shadow: 0 0 12px #ff2438;
+      display: inline-block;
+    }
+    .brand p {
+      font-size: 11.5px; color: rgba(235, 240, 248, 0.58); margin-top: 3px;
+    }
+
+    .top-actions {
+      display: flex; gap: 8px; pointer-events: auto;
+    }
+
+    /* Glass buttons */
+    .btn {
+      background: rgba(14, 15, 21, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: rgba(240, 244, 250, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-size: 12.5px; font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+    .btn:hover {
+      background: rgba(34, 38, 52, 0.86);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+    }
+    .btn.active {
+      background: rgba(215, 25, 42, 0.28);
+      border-color: rgba(255, 62, 78, 0.72);
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(225, 29, 46, 0.28);
+    }
+    .btn svg { width: 15px; height: 15px; fill: currentColor; flex-shrink: 0; }
+
+    /* Bottom Dock */
+    .hud-bottom {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      max-width: calc(100vw - 24px);
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      z-index: 10; pointer-events: none;
+    }
+    .dock-group {
+      pointer-events: auto;
+      display: flex; gap: 6px; padding: 6px;
+      background: rgba(10, 11, 16, 0.76);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 15px;
+      box-shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
+    }
+    .dock-group .btn {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      padding: 7px 11px;
+      border-radius: 10px;
+    }
+    .dock-group .btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .dock-group .btn.active {
+      background: rgba(225, 29, 46, 0.30);
+      border-color: rgba(255, 65, 82, 0.65);
+    }
+
+    /* Hint pill */
+    .hint {
+      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
+      font-size: 11.5px; color: rgba(235, 240, 248, 0.48);
+      background: rgba(8, 9, 13, 0.55);
+      padding: 5px 12px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      pointer-events: none; z-index: 9;
+      transition: opacity 0.6s ease;
+      white-space: nowrap;
+    }
+    .hint.hidden { opacity: 0; }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #14161e 0%, #050508 75%);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+      padding: 24px; text-align: center;
+    }
+    #loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loader-title {
+      font-size: 17px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; margin-bottom: 14px;
+    }
+    .bar-track {
+      width: min(280px, 76vw); height: 5px;
+      background: rgba(255, 255, 255, 0.10);
+      border-radius: 99px; overflow: hidden;
+    }
+    .bar-fill {
+      width: 4%; height: 100%;
+      background: linear-gradient(90deg, #b80f1d, #ff3547);
+      box-shadow: 0 0 12px #ff2a3c;
+      transition: width 0.15s ease;
+    }
+    .loader-pct {
+      margin-top: 10px; font-size: 12.5px; color: rgba(235, 240, 248, 0.62);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed; top: 76px; right: 16px; z-index: 25;
+      background: rgba(20, 24, 34, 0.92);
+      border: 1px solid rgba(255, 75, 92, 0.55);
+      color: #fff; font-size: 12.5px; font-weight: 500;
+      padding: 9px 14px; border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0; transform: translateY(-8px);
+      transition: all 0.25s ease; pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 640px) {
+      .hud-top { top: 10px; left: 10px; right: 10px; }
+      .brand { padding: 8px 12px; }
+      .brand h1 { font-size: 13px; }
+      .brand p { display: none; }
+      .hud-bottom { bottom: 12px; gap: 6px; }
+      .dock-group { padding: 4px; gap: 3px; }
+      .dock-group .btn { padding: 7px 9px; font-size: 11.5px; }
+      .hint { bottom: 118px; font-size: 11px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loader">
+    <div class="loader-title">Black Flash 3D</div>
+    <div class="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
+    <div class="loader-pct" id="loader-pct">Загрузка 3D-модели… 0%</div>
+  </div>
+
+  <div id="canvas-wrap"></div>
+
+  <div class="hud-top">
+    <div class="brand">
+      <h1><span class="dot"></span>Black Flash 3D</h1>
+      <p>Blender 5.2 Sculpt • 2K PBR • Интерактивный просмотр 360°</p>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="btn-share" title="Скопировать ссылку">
+        <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11A2.99 2.99 0 0 0 21 5a3 3 0 1 0-5.91.7L8.04 9.81A3 3 0 0 0 3 12a3 3 0 0 0 5.04 2.19l7.12 4.16c-.05.21-.08.43-.08.65a2.92 2.92 0 1 0 2.92-2.92z"/></svg>
+        Поделиться
+      </button>
+      <button class="btn" id="btn-fs" title="На весь экран">
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="toast">Ссылка скопирована!</div>
+  <div class="hint" id="hint">Тяните для вращения 360° • Колёсико / щипок для зума • ПКМ для сдвига</div>
+
+  <div class="hud-bottom">
+    <div class="dock-group" aria-label="Ракурсы">
+      <button class="btn active" data-cam="hero">В полный рост</button>
+      <button class="btn" data-cam="closeup">Лицо и грудь</button>
+      <button class="btn" data-cam="back">Со спины</button>
+    </div>
+    <div class="dock-group" aria-label="Свет">
+      <button class="btn active" data-light="studio">Студия</button>
+      <button class="btn" data-light="crimson">Молния</button>
+      <button class="btn" data-light="bright">Светлый</button>
+    </div>
+    <div class="dock-group" aria-label="Опции">
+      <button class="btn active" id="btn-rotate">Автоповорот</button>
+      <button class="btn" id="btn-wire">Сетка</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const loaderEl = document.getElementById('loader');
+    const barFill = document.getElementById('bar-fill');
+    const pctEl = document.getElementById('loader-pct');
+    const hintEl = document.getElementById('hint');
+    const toastEl = document.getElementById('toast');
+
+    // Scene & Renderer
+    const scene = new THREE.Scene();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    // Subtle studio reflection environment (makes silver medallion, red lightning bolt & wet black muscle gleam!)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.42;
+
+    // Camera & OrbitControls
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 50);
+    camera.position.set(0.35, 1.02, 2.95);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.96, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.65;
+    controls.maxDistance = 6.0;
+    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.95;
+    controls.update();
+
+    // Hide hint after first user interaction
+    const hideHint = () => hintEl.classList.add('hidden');
+    controls.addEventListener('start', hideHint);
+
+    // Pedestal shadow floor + subtle glowing studio ring
+    const floorGeo = new THREE.CircleGeometry(2.2, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x07080b,
+      roughness: 0.72,
+      metalness: 0.15,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.002;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const ringGeo = new THREE.RingGeometry(0.56, 0.585, 72);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xcc1828,
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.001;
+    scene.add(ring);
+
+    // Studio Lighting Rig
+    const hemiLight = new THREE.HemisphereLight(0xc8d8ff, 0x0a0b10, 0.25);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
+    keyLight.position.set(-2.2, 3.2, 2.8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 10;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimRight = new THREE.DirectionalLight(0xd6e6ff, 3.2);
+    rimRight.position.set(2.8, 2.4, -1.6);
+    scene.add(rimRight);
+
+    const rimLeft = new THREE.DirectionalLight(0xb8d4ff, 2.2);
+    rimLeft.position.set(-2.8, 2.2, -1.8);
+    scene.add(rimLeft);
+
+    const fillFront = new THREE.PointLight(0xffffff, 1.8, 7.0);
+    fillFront.position.set(0.6, 1.45, 2.2);
+    scene.add(fillFront);
+
+    const crimsonAccent = new THREE.PointLight(0xff1428, 0.0, 6.0);
+    crimsonAccent.position.set(1.3, 1.2, 0.9);
+    scene.add(crimsonAccent);
+
+    // Lighting Presets
+    const lightPresets = {
+      studio: () => {
+        document.body.style.background = 'radial-gradient(circle at 50% 42%, #15171e 0%, #07070a 58%, #020203 100%)';
+        scene.environmentIntensity = 0.42;
+        renderer.toneMappingExposure = 1.15;
+        hemiLight.intensity = 0.25;
+        keyLight.color.setHex(0xffffff); keyLight.intensity = 2.8;
+        rimRight.color.setHex(0xd6e6ff); rimRight.intensity = 3.2;
+        rimLeft.color.setHex(0xb8d4ff); rimLeft.intensity = 2.2;
+        fillFront.intensity = 1.8;
+        crimsonAccent.intensity = 0.0;
+        ringMat.opacity = 0.35;
+      },
+      crimson: () => {
+        document.body.style.background = 'radial-gradient(circle at 50% 42%, #24090d 0%, #0a0406 58%, #020102 100%)';
+        scene.environmentIntensity = 0.34;
+        renderer.toneMappingExposure = 1.18;
+        hemiLight.intensity = 0.18;
+        keyLight.color.setHex(0xffe6e6); keyLight.intensity = 2.3;
+        rimRight.color.setHex(0xff1e34); rimRight.intensity = 5.4;
+        rimLeft.color.setHex(0x88b4ff); rimLeft.intensity = 2.0;
+        fillFront.intensity = 1.3;
+        crimsonAccent.intensity = 4.2;
+        ringMat.opacity = 0.78;
+      },
+      bright: () => {
+        document.body.style.background = 'radial-gradient(circle at 50% 42%, #2f3442 0%, #191c24 65%, #0f1117 100%)';
+        scene.environmentIntensity = 0.95;
+        renderer.toneMappingExposure = 1.45;
+        hemiLight.intensity = 0.85;
+        keyLight.color.setHex(0xffffff); keyLight.intensity = 3.6;
+        rimRight.color.setHex(0xffffff); rimRight.intensity = 2.6;
+        rimLeft.color.setHex(0xe8f0ff); rimLeft.intensity = 2.4;
+        fillFront.intensity = 3.2;
+        crimsonAccent.intensity = 0.0;
+        ringMat.opacity = 0.22;
+      }
+    };
+
+    // Camera Presets with smooth interpolation
+    let camAnim = null;
+    const camPresets = {
+      hero:    { pos: new THREE.Vector3(0.35, 1.02, 2.95), target: new THREE.Vector3(0.0, 0.96, 0.0) },
+      closeup: { pos: new THREE.Vector3(0.26, 1.56, 1.12), target: new THREE.Vector3(0.0, 1.54, 0.04) },
+      back:    { pos: new THREE.Vector3(1.55, 1.28, -2.25), target: new THREE.Vector3(0.0, 0.98, 0.0) },
+    };
+
+    function flyTo(presetKey) {
+      const p = camPresets[presetKey];
+      if (!p) return;
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: p.pos.clone(),
+        startTgt: controls.target.clone(),
+        endTgt: p.target.clone(),
+        t: 0,
+      };
+    }
+
+    // Load Draco-compressed GLB
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    const modelMeshes = [];
+    gltfLoader.load(
+      'black_flash.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            modelMeshes.push(obj);
+          }
+        });
+
+        // Ground model solidly at Y=0 and horizontally centered
+        const box = new THREE.Box3().setFromObject(root);
+        const center = box.getCenter(new THREE.Vector3());
+        root.position.x -= center.x;
+        root.position.z -= center.z;
+        root.position.y -= box.min.y;
+
+        scene.add(root);
+        barFill.style.width = '100%';
+        pctEl.textContent = 'Готово! 100%';
+        setTimeout(() => loaderEl.classList.add('done'), 260);
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+          barFill.style.width = `${Math.max(6, pct)}%`;
+          pctEl.textContent = `Загрузка 3D-модели… ${pct}%`;
+        }
+      },
+      (err) => {
+        console.error('GLB load error:', err);
+        pctEl.textContent = 'Ошибка загрузки 3D-модели. Обновите страницу.';
+      }
+    );
+
+    // UI Bindings
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-cam]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        flyTo(btn.dataset.cam);
+      });
+    });
+
+    document.querySelectorAll('[data-light]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-light]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        lightPresets[btn.dataset.light]?.();
+      });
+    });
+
+    const btnRotate = document.getElementById('btn-rotate');
+    btnRotate.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnRotate.classList.toggle('active', controls.autoRotate);
+    });
+
+    let wireOn = false;
+    const btnWire = document.getElementById('btn-wire');
+    btnWire.addEventListener('click', () => {
+      wireOn = !wireOn;
+      btnWire.classList.toggle('active', wireOn);
+      modelMeshes.forEach((m) => {
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        mats.forEach(mat => { if (mat) mat.wireframe = wireOn; });
+      });
+    });
+
+    document.getElementById('btn-fs').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    document.getElementById('btn-share').addEventListener('click', async () => {
+      const url = window.location.href;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Black Flash 3D', text: 'Покрути 3D-модель в браузере!', url });
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        showToast('Ссылка скопирована — можно отправлять другу!');
+      } catch {
+        showToast('Скопируйте ссылку из адресной строки');
+      }
+    });
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Render Loop
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + dt * 2.2);
+        const s = camAnim.t * camAnim.t * (3 - 2 * camAnim.t);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, s);
+        controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, s);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
