@@ -87,12 +87,16 @@
     }
     .btn svg { width: 15px; height: 15px; fill: currentColor; flex-shrink: 0; }
 
-    /* Bottom Dock */
-    .hud-bottom {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      max-width: calc(100vw - 24px);
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    /* Bottom Stack (Hint + Dock never overlap on any screen size) */
+    .bottom-stack {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      max-width: calc(100vw - 20px);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
       z-index: 10; pointer-events: none;
+    }
+    .hud-bottom {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      pointer-events: none;
     }
     .dock-group {
       pointer-events: auto;
@@ -121,12 +125,11 @@
 
     /* Hint pill */
     .hint {
-      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
-      font-size: 11.5px; color: rgba(235, 240, 248, 0.48);
-      background: rgba(8, 9, 13, 0.55);
+      font-size: 11.5px; color: rgba(235, 240, 248, 0.56);
+      background: rgba(8, 9, 13, 0.62);
       padding: 5px 12px; border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      pointer-events: none; z-index: 9;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      pointer-events: none;
       transition: opacity 0.6s ease;
       white-space: nowrap;
     }
@@ -179,10 +182,11 @@
       .brand { padding: 8px 12px; }
       .brand h1 { font-size: 13px; }
       .brand p { display: none; }
-      .hud-bottom { bottom: 12px; gap: 6px; }
+      .bottom-stack { bottom: 10px; gap: 6px; }
+      .hud-bottom { gap: 6px; }
       .dock-group { padding: 4px; gap: 3px; }
       .dock-group .btn { padding: 7px 9px; font-size: 11.5px; }
-      .hint { bottom: 118px; font-size: 11px; }
+      .hint { font-size: 10.5px; white-space: normal; text-align: center; }
     }
   </style>
   <script type="importmap">
@@ -220,22 +224,23 @@
   </div>
 
   <div id="toast">Ссылка скопирована!</div>
-  <div class="hint" id="hint">Тяните для вращения 360° • Колёсико / щипок для зума • ПКМ для сдвига</div>
-
-  <div class="hud-bottom">
-    <div class="dock-group" aria-label="Ракурсы">
-      <button class="btn active" data-cam="hero">В полный рост</button>
-      <button class="btn" data-cam="closeup">Лицо и грудь</button>
-      <button class="btn" data-cam="back">Со спины</button>
-    </div>
-    <div class="dock-group" aria-label="Свет">
-      <button class="btn active" data-light="studio">Студия</button>
-      <button class="btn" data-light="crimson">Молния</button>
-      <button class="btn" data-light="bright">Светлый</button>
-    </div>
-    <div class="dock-group" aria-label="Опции">
-      <button class="btn active" id="btn-rotate">Автоповорот</button>
-      <button class="btn" id="btn-wire">Сетка</button>
+  <div class="bottom-stack">
+    <div class="hint" id="hint">Тяните для вращения 360° • Колёсико / щипок для зума • ПКМ для сдвига</div>
+    <div class="hud-bottom">
+      <div class="dock-group" aria-label="Ракурсы">
+        <button class="btn active" data-cam="hero">В полный рост</button>
+        <button class="btn" data-cam="closeup">Лицо и грудь</button>
+        <button class="btn" data-cam="back">Со спины</button>
+      </div>
+      <div class="dock-group" aria-label="Свет">
+        <button class="btn active" data-light="studio">Студия</button>
+        <button class="btn" data-light="crimson">Молния</button>
+        <button class="btn" data-light="bright">Светлый</button>
+      </div>
+      <div class="dock-group" aria-label="Опции">
+        <button class="btn active" id="btn-rotate">Автоповорот</button>
+        <button class="btn" id="btn-wire">Сетка</button>
+      </div>
     </div>
   </div>
 
